@@ -15,9 +15,17 @@ DeckVisuals::DeckVisuals(const QString& group)
           m_pVisualKey(std::make_unique<ControlProxy>(ConfigKey(m_group, "visual_key"))),
           m_pTimeElapsed(std::make_unique<ControlProxy>(ConfigKey(m_group, "time_elapsed"))),
           m_pTimeRemaining(std::make_unique<ControlProxy>(ConfigKey(m_group, "time_remaining"))),
-          m_pEndOfTrack(std::make_unique<ControlProxy>(ConfigKey(m_group, "end_of_track"))) {
+          m_pEndOfTrack(std::make_unique<ControlProxy>(ConfigKey(m_group, "end_of_track"))),
+          m_lastPlayPos(0.0) {
     // Control used to communicate ratio playpos to GUI thread
     m_pVisualPlayPos = VisualPlayPosition::getVisualPlayPosition(m_group);
+}
+
+bool DeckVisuals::hasMoved() {
+    const double playPos = m_pVisualPlayPos->getEnginePlayPos();
+    const bool moved = playPos != m_lastPlayPos;
+    m_lastPlayPos = playPos;
+    return moved;
 }
 
 // this is called from WaveformWidgetFactory::render in the main thread with the

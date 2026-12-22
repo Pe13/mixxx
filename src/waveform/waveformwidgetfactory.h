@@ -382,6 +382,12 @@ class WaveformWidgetFactory : public QObject,
 
     bool m_skipRender;
     int m_frameRate;
+#ifdef Q_OS_IOS
+    /// Saves energy by rendering less often while no deck moves
+    void updateIdleFrameRate();
+    bool m_idle;
+    PerformanceTimer m_sinceDeckMoved;
+#endif
     int m_endOfTrackWarningTime;
     double m_defaultZoom;
     bool m_zoomSync;

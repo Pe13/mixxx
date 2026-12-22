@@ -132,6 +132,9 @@ WaveformWidgetFactory::WaveformWidgetFactory()
           m_config(nullptr),
           m_skipRender(false),
           m_frameRate(60),
+#ifdef Q_OS_IOS
+          m_idle(false),
+#endif
           m_endOfTrackWarningTime(30),
           m_defaultZoom(WaveformWidgetRenderer::s_waveformDefaultZoom),
           m_zoomSync(true),
@@ -594,7 +597,30 @@ void WaveformWidgetFactory::setFrameRate(int frameRate) {
     if (m_pVsyncThread) {
         m_pVsyncThread->setSyncIntervalTimeMicros(static_cast<int>(1e6 / m_frameRate));
     }
+#ifdef Q_OS_IOS
+    m_idle = false;
+    m_sinceDeckMoved.start();
+#endif
 }
+
+#ifdef Q_OS_IOS
+void WaveformWidgetFactory::updateIdleFrameRate() {
+    // Still fast enough for GuiTick, which has a control that changes every 50 ms
+    constexpr int kIdleFrameRate = 20;
+    constexpr auto kIdleDelay = mixxx::Duration::fromSeconds(2);
+
+    if (m_pVisualsManager->hasAnyDeckMoved()) {
+        m_sinceDeckMoved.start();
+    }
+    const bool idle = m_sinceDeckMoved.elapsed() > kIdleDelay;
+    if (idle == m_idle) {
+        return;
+    }
+    m_idle = idle;
+    const int frameRate = idle ? std::min(m_frameRate, kIdleFrameRate) : m_frameRate;
+    m_pVsyncThread->setSyncIntervalTimeMicros(static_cast<int>(1e6 / frameRate));
+}
+#endif
 
 void WaveformWidgetFactory::setEndOfTrackWarningTime(int endTime) {
     m_endOfTrackWarningTime = endTime;
@@ -925,6 +951,9 @@ void WaveformWidgetFactory::renderSelf() {
 
     m_pVisualsManager->process(m_endOfTrackWarningTime);
     m_pGuiTick->process();
+#ifdef Q_OS_IOS
+    updateIdleFrameRate();
+#endif
 
     // qDebug() << "refresh end" << m_pVsyncThread->elapsed();
 }
@@ -1359,6 +1388,9 @@ void WaveformWidgetFactory::startVSync(
     m_pVsyncThread = new VSyncThread(this, vSyncMode);
     m_pVsyncThread->setObjectName(QStringLiteral("VSync"));
     m_pVsyncThread->setSyncIntervalTimeMicros(static_cast<int>(1e6 / m_frameRate));
+#ifdef Q_OS_IOS
+    m_sinceDeckMoved.start();
+#endif
 
 #ifdef MIXXX_USE_QOPENGL
     if (m_pVsyncThread->vsyncMode() == VSyncThread::ST_PLL) {

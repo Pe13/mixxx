@@ -30,6 +30,9 @@ class DeckVisuals {
         return m_group;
     }
 
+    /// Returns whether the play position changed since the last call
+    bool hasMoved();
+
   private:
     const QString m_group;
     int m_SlowTickCnt;
@@ -49,6 +52,7 @@ class DeckVisuals {
     std::unique_ptr<ControlProxy> m_pEndOfTrack;
 
     QSharedPointer<VisualPlayPosition> m_pVisualPlayPos;
+    double m_lastPlayPos;
 };
 
 class VisualsManager {
@@ -72,6 +76,15 @@ class VisualsManager {
             }
         }
         addDeck(group);
+    }
+
+    /// Returns whether any deck moved since the last call
+    bool hasAnyDeckMoved() {
+        bool moved = false;
+        for (const auto& d : m_deckVisuals) {
+            moved = d->hasMoved() || moved;
+        }
+        return moved;
     }
 
     void process(double remainingTimeTriggerSeconds) {
