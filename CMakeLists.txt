@@ -2580,6 +2580,8 @@ if(APPLE)
         RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}/res"
         res/*
       )
+      # Compiled into the app, the properties below would prevent that
+      list(REMOVE_ITEM IOS_RESOURCE_FILES mixxx.qrc)
       foreach(IOS_RESOURCE_FILE ${IOS_RESOURCE_FILES})
         get_filename_component(
           IOS_RESOURCE_DIRECTORY
