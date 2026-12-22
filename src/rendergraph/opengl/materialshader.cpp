@@ -26,6 +26,7 @@ std::optional<QShaderKey> searchGlslEsShader(const QList<QShaderKey>& keys) {
     std::optional<QShaderKey> selectedKey;
     for (const auto& key : keys) {
         if (key.source() != QShader::GlslShader ||
+                key.sourceVariant() != QShader::StandardShader ||
                 !(key.sourceVersion().flags() & QShaderVersion::GlslEs)) {
             continue;
         }
@@ -43,6 +44,7 @@ std::optional<QShaderKey> searchGlslShader(const QList<QShaderKey>& keys) {
     std::optional<QShaderKey> selectedKey;
     for (const auto& key : keys) {
         if (key.source() != QShader::GlslShader ||
+                key.sourceVariant() != QShader::StandardShader ||
                 (key.sourceVersion().flags() & QShaderVersion::GlslEs)) {
             continue;
         }
