@@ -1,6 +1,8 @@
 #include "widget/openglwindow.h"
 
 #include <QApplication>
+#include <QOpenGLContext>
+#include <QOpenGLFunctions>
 #include <QResizeEvent>
 
 #include "moc_openglwindow.cpp"
@@ -44,8 +46,16 @@ void OpenGLWindow::resizeGL(int w, int h) {
         // mimic the same behaviour
         m_pWidget->makeCurrentIfNeeded();
         // QGLWidget::resizeGL has devicePixelRatio applied, so we mimic the same behaviour
-        m_pWidget->resizeGL(static_cast<int>(static_cast<float>(w) * devicePixelRatio()),
-                static_cast<int>(static_cast<float>(h) * devicePixelRatio()));
+        const int framebufferWidth =
+                static_cast<int>(static_cast<float>(w) * devicePixelRatio());
+        const int framebufferHeight =
+                static_cast<int>(static_cast<float>(h) * devicePixelRatio());
+        // The initial viewport is the size of the window only if the context has
+        // a default framebuffer. On iOS it has none and nothing would be visible.
+        if (QOpenGLContext* pContext = QOpenGLContext::currentContext()) {
+            pContext->functions()->glViewport(0, 0, framebufferWidth, framebufferHeight);
+        }
+        m_pWidget->resizeGL(framebufferWidth, framebufferHeight);
         // additional paint and swap to avoid flickering
         m_pWidget->paintGL();
         m_pWidget->swapBuffers();
