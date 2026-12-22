@@ -311,7 +311,7 @@ function(fatal_error_missing_env)
   endif()
 endfunction()
 
-if(UNIX AND NOT APPLE)
+if(UNIX AND NOT APPLE AND NOT CMAKE_SYSTEM_NAME STREQUAL "iOS")
   execute_process(
     COMMAND uname -r
     OUTPUT_VARIABLE UNAME_R
