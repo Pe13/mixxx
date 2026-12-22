@@ -2609,6 +2609,8 @@ if(APPLE)
           "${IOS_INFO_PLIST_TEMPLATE}"
         MACOSX_BUNDLE_GUI_IDENTIFIER "${IOS_BUNDLE_IDENTIFIER}"
         XCODE_ATTRIBUTE_ASSETCATALOG_COMPILER_APPICON_NAME "AppIcon"
+        XCODE_ATTRIBUTE_CURRENT_PROJECT_VERSION "${IOS_BUNDLE_VERSION}"
+        XCODE_ATTRIBUTE_MARKETING_VERSION "${IOS_BUNDLE_SHORTVERSION}"
     )
   elseif(MACOS_BUNDLE)
     install(
@@ -4279,6 +4281,10 @@ if(QML)
     DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/res/qml"
     DESTINATION "${MIXXX_INSTALL_DATADIR}"
   )
+elseif(IOS AND CMAKE_GENERATOR STREQUAL "Xcode")
+  # Sets the attributes of the Xcode project that packaging/ios/Info.plist.in
+  # refers to, the supported devices and the launch screen
+  qt_finalize_target(mixxx)
 endif()
 
 option(DEBUG_ASSERTIONS_FATAL "Fail if debug become true assertions" OFF)
