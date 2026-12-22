@@ -435,17 +435,31 @@ void DlgPrefController::slotStopLearning() {
     if (m_pMapping->filePath().isEmpty()) {
         // This mapping was created when the learning wizard was started
         if (m_pMapping->isDirty()) {
-            QString mappingName = askForMappingName();
-            QString mappingPath = mappingNameToPath(m_pUserDir, mappingName);
+            QString mappingName;
+            bool discard = false;
+            while (mappingName.isEmpty() && !discard) {
+                mappingName = askForMappingName(m_pController->getName());
+                // The name is empty if the dialog was canceled
+                discard = mappingName.isEmpty() &&
+                        QMessageBox::question(nullptr,
+                                tr("Discard mapping?"),
+                                tr("The controls you have learned will be lost if "
+                                   "you don't save the mapping."),
+                                QMessageBox::Discard | QMessageBox::Cancel,
+                                QMessageBox::Cancel) == QMessageBox::Discard;
+            }
+            const QString mappingPath = mappingNameToPath(m_pUserDir, mappingName);
             m_pMapping->setName(mappingName);
-            if (m_pMapping->saveMapping(mappingPath)) {
+            if (!discard && m_pMapping->saveMapping(mappingPath)) {
                 qDebug() << "Mapping saved as" << mappingPath;
                 m_pMapping->setFilePath(mappingPath);
                 m_pMapping->setDirty(false);
                 emit applyMapping(m_pController, m_pMapping, true);
                 enumerateMappings(mappingPath);
             } else {
-                qDebug() << "Failed to save mapping as" << mappingPath;
+                if (!discard) {
+                    qDebug() << "Failed to save mapping as" << mappingPath;
+                }
                 // Discard the new mapping and disable the controller
                 m_pMapping.reset();
                 emit applyMapping(m_pController, m_pMapping, false);
