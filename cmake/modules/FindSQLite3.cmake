@@ -29,6 +29,7 @@ Result Variables
 # Avoid repeated processing
 if(TARGET SQLite::SQLite3)
   set(SQLite3_FOUND TRUE)
+  set(SQLite3_LIBRARIES SQLite::SQLite3)
   return()
 endif()
 
@@ -82,6 +83,8 @@ if(TARGET unofficial::sqlite3::sqlite3)
       INTERFACE unofficial::sqlite3::sqlite3
     )
     set(SQLite3_INCLUDE_DIRS "${SQLite3_INCLUDE_DIR}")
+    # Required by FindWrapSystemSQLite3 of Qt 6.12
+    set(SQLite3_LIBRARIES SQLite::SQLite3)
   endif()
 
   if(SQLite3_FOUND AND TARGET unofficial::sqlite3::sqlite3)
