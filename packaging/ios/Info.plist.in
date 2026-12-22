@@ -49,6 +49,10 @@
     <key>NSAppleMusicUsageDescription</key>
     <string>Mixxx accesses the Apple Music library to presents its tracks and playlists in the library.</string>
 
+    <!-- Used by Qt's file dialog -->
+    <key>NSPhotoLibraryUsageDescription</key>
+    <string>Mixxx can load cover art from the photo library.</string>
+
     <key>UISupportedInterfaceOrientations</key>
     <array>
         <string>UIInterfaceOrientationPortrait</string>
