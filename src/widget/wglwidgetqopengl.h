@@ -23,6 +23,9 @@ class WGLWidget : public QWidget {
     bool isContextValid() const;
 
     bool shouldRender() const;
+    /// Whether the platform lets the app use OpenGL at the moment. iOS does not
+    /// while the app is in the background: contexts can't be made current then.
+    static bool isRenderingAllowed();
 
     void makeCurrentIfNeeded();
     void doneCurrent();

@@ -13,7 +13,8 @@
 
 OpenGLWindow::OpenGLWindow(WGLWidget* pWidget)
         : m_pWidget(pWidget),
-          m_pTrackDropTarget(nullptr) {
+          m_pTrackDropTarget(nullptr),
+          m_resizePending(false) {
     setFormat(WaveformWidgetFactory::getSurfaceFormat());
 #ifdef __EMSCRIPTEN__
     // This is required to ensure that QOpenGLWindows have no minimum size (When
@@ -23,6 +24,13 @@ OpenGLWindow::OpenGLWindow(WGLWidget* pWidget)
 #endif
     // Prevent this window/widget from getting keyboard focus on click.
     setFlag(Qt::WindowDoesNotAcceptFocus);
+
+    // Catch up on a resize that happened while rendering was not allowed.
+    connect(qApp, &QGuiApplication::applicationStateChanged, this, [this] {
+        if (m_resizePending && WGLWidget::isRenderingAllowed()) {
+            resizeGL(width(), height());
+        }
+    });
 }
 
 OpenGLWindow::~OpenGLWindow() {
@@ -41,6 +49,10 @@ void OpenGLWindow::paintGL() {
 }
 
 void OpenGLWindow::resizeGL(int w, int h) {
+    m_resizePending = !WGLWidget::isRenderingAllowed();
+    if (m_resizePending) {
+        return;
+    }
     if (m_pWidget) {
         // QGLWidget::resizeGL has a valid context (QOpenGLWindow::resizeGL does not), so we
         // mimic the same behaviour

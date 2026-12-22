@@ -1,3 +1,4 @@
+#include <QGuiApplication>
 #include <QResizeEvent>
 
 #include "widget/openglwindow.h"
@@ -54,8 +55,16 @@ void WGLWidget::resizeEvent(QResizeEvent* event) {
     QWidget::resizeEvent(event);
 }
 
+bool WGLWidget::isRenderingAllowed() {
+#ifdef Q_OS_IOS
+    return QGuiApplication::applicationState() != Qt::ApplicationSuspended;
+#else
+    return true;
+#endif
+}
+
 bool WGLWidget::isContextValid() const {
-    return m_pOpenGLWindow && m_pOpenGLWindow->context() && m_pOpenGLWindow->context()->isValid();
+    return isRenderingAllowed() && m_pOpenGLWindow && m_pOpenGLWindow->context() && m_pOpenGLWindow->context()->isValid();
 }
 
 void WGLWidget::makeCurrentIfNeeded() {
@@ -89,7 +98,7 @@ void WGLWidget::swapBuffers() {
 }
 
 bool WGLWidget::shouldRender() const {
-    if (!m_pOpenGLWindow) {
+    if (!m_pOpenGLWindow || !isRenderingAllowed()) {
         return false;
     }
 
