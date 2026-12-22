@@ -1,6 +1,11 @@
 #include "controllers/dlgcontrollerlearning.h"
 
 #include <QCompleter>
+#ifdef Q_OS_IOS
+#include <QMouseEvent>
+#include <QPainter>
+#include <QScreen>
+#endif
 
 #include "control/controlobject.h"
 #include "controllers/learningutils.h"
@@ -30,16 +35,17 @@ DlgControllerLearning::DlgControllerLearning(QWidget* parent,
     labelMappedTo->setText("");
 
     QString helpTitle(tr("Click anywhere in Mixxx or choose a control to learn"));
-    QString helpBody(tr("You can click on any button, slider, or knob in Mixxx "
-                        "to teach it that control.  You can also type in the "
-                        "box to search for a control by name, or click the "
-                        "Choose Control button to select from a list."));
+    QString helpBody(tr(
+            "You can click on any button, slider, or knob in Mixxx "
+            "to teach it that control.  You can also type in the "
+            "box to search for a control by name, or click the "
+            "Choose Control button to select from a list."));
     labelMappingHelp->setTextFormat(Qt::RichText);
     labelMappingHelp->setText(QString(
             "<p><span style=\"font-weight:600;\">%1</span></p>"
-            "<p>%2</p>").arg(
-                    helpTitle, helpBody));
-
+            "<p>%2</p>")
+                    .arg(
+                            helpTitle, helpBody));
 
     QString nextTitle(tr("Now test it out!"));
     QString nextInstructionBody(tr(
@@ -55,9 +61,9 @@ DlgControllerLearning::DlgControllerLearning(QWidget* parent,
     labelNextHelp->setText(QString(
             "<p><span style=\"font-weight:600;\">%1</span></p>"
             "<p>%2</p><p><span style=\"font-weight:600;\">%3</span></p>"
-            "<p>%4</p>").arg(
-                    nextTitle, nextInstructionBody,
-                    nextTroubleshootTitle, nextTroubleshootBody));
+            "<p>%4</p>")
+                    .arg(
+                            nextTitle, nextInstructionBody, nextTroubleshootTitle, nextTroubleshootBody));
 
     // Ensure the first page is always shown regardless of the last page shown
     // when the .ui file was saved.
@@ -65,7 +71,13 @@ DlgControllerLearning::DlgControllerLearning(QWidget* parent,
 
     // Delete this dialog when its closed. We don't want any persistence.
     setAttribute(Qt::WA_DeleteOnClose);
+#ifdef Q_OS_IOS
+    // Tool windows always stay on top of the main window there. With the hint, they
+    // would even be on top of the menu with the controls.
+    setWindowFlags(Qt::Tool);
+#else
     setWindowFlags(Qt::Tool | Qt::WindowStaysOnTopHint);
+#endif
 
     connect(m_pControlPickerMenu,
             &ControlPickerMenu::controlPicked,
@@ -73,7 +85,7 @@ DlgControllerLearning::DlgControllerLearning(QWidget* parent,
             &DlgControllerLearning::controlPicked);
 
     comboBoxChosenControl->completer()->setCompletionMode(
-        QCompleter::PopupCompletion);
+            QCompleter::PopupCompletion);
     comboBoxChosenControl->completer()->setCaseSensitivity(Qt::CaseInsensitive);
     comboBoxChosenControl->completer()->setFilterMode(Qt::MatchContains);
 
@@ -135,6 +147,10 @@ DlgControllerLearning::DlgControllerLearning(QWidget* parent,
             this,
             &DlgControllerLearning::slotMidiOptionsChanged);
 
+#ifdef Q_OS_IOS
+    setupPanel();
+#endif
+
     slotChooseControlPressed();
 
     // Wait 1 second until we detect the control the user moved.
@@ -149,6 +165,110 @@ DlgControllerLearning::DlgControllerLearning(QWidget* parent,
             this,
             &DlgControllerLearning::slotFirstMessageTimeout);
 }
+
+#ifdef Q_OS_IOS
+void DlgControllerLearning::setupPanel() {
+    m_movedByUser = false;
+
+    // Serves as the title bar. The mouse events of labels go to the dialog.
+    auto* pTitle = new QLabel(QStringLiteral("\u2261  ") + windowTitle(), this);
+    pTitle->setAlignment(Qt::AlignCenter);
+    pTitle->setMargin(10);
+    pTitle->setAutoFillBackground(true);
+    pTitle->setBackgroundRole(QPalette::Button);
+    pTitle->setForegroundRole(QPalette::ButtonText);
+    layout()->setMenuBar(pTitle);
+
+    // The names of some controls are wider than the screen
+    comboBoxChosenControl->setSizeAdjustPolicy(
+            QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    comboBoxChosenControl->setMinimumContentsLength(20);
+
+    // Each page gets only the space it needs
+    setMinimumHeight(0);
+    connect(stackedWidget,
+            &QStackedWidget::currentChanged,
+            this,
+            &DlgControllerLearning::updatePanelSize);
+
+    // E.g. when rotating the device
+    connect(screen(),
+            &QScreen::availableGeometryChanged,
+            this,
+            &DlgControllerLearning::updatePanelSize);
+}
+
+void DlgControllerLearning::updatePanelSize() {
+    constexpr int kPanelWidth = 640;
+    const QSize available = screen()->availableGeometry().size();
+    const int width = std::max(minimumSizeHint().width(),
+            std::min(kPanelWidth, available.width()));
+
+    // The stacked widget is as high as its highest page otherwise
+    const QMargins margins = layout()->contentsMargins();
+    QLayout* pPageLayout = stackedWidget->currentWidget()->layout();
+    pPageLayout->invalidate();
+    stackedWidget->setFixedHeight(pPageLayout->totalHeightForWidth(
+            width - margins.left() - margins.right()));
+    layout()->activate();
+
+    resize(width, std::min(layout()->totalMinimumSize().height(), available.height()));
+    updatePanelPosition();
+}
+
+void DlgControllerLearning::updatePanelPosition() {
+    const QRect available = screen()->availableGeometry();
+    QRect panel = geometry();
+    if (m_movedByUser) {
+        panel.moveLeft(std::max(available.left(),
+                std::min(panel.left(), available.right() + 1 - panel.width())));
+        panel.moveTop(std::max(available.top(),
+                std::min(panel.top(), available.bottom() + 1 - panel.height())));
+    } else {
+        // The library is at the bottom, which has few controls to learn
+        panel.moveCenter(available.center());
+        panel.moveBottom(available.bottom());
+    }
+    move(panel.topLeft());
+}
+
+void DlgControllerLearning::showEvent(QShowEvent* pEvent) {
+    updatePanelSize();
+    QDialog::showEvent(pEvent);
+}
+
+void DlgControllerLearning::resizeEvent(QResizeEvent* pEvent) {
+    QDialog::resizeEvent(pEvent);
+    updatePanelPosition();
+}
+
+void DlgControllerLearning::paintEvent(QPaintEvent* pEvent) {
+    QDialog::paintEvent(pEvent);
+    QPainter painter(this);
+    painter.setPen(palette().color(QPalette::PlaceholderText));
+    painter.drawRect(rect().adjusted(0, 0, -1, -1));
+}
+
+void DlgControllerLearning::mousePressEvent(QMouseEvent* pEvent) {
+    m_dragOffset = pEvent->globalPosition().toPoint() - pos();
+    pEvent->accept();
+}
+
+void DlgControllerLearning::mouseMoveEvent(QMouseEvent* pEvent) {
+    if (!m_dragOffset) {
+        return;
+    }
+    m_movedByUser = true;
+    move(pEvent->globalPosition().toPoint() - *m_dragOffset);
+    updatePanelPosition();
+    pEvent->accept();
+}
+
+void DlgControllerLearning::mouseReleaseEvent(QMouseEvent* pEvent) {
+    m_dragOffset.reset();
+    pEvent->accept();
+}
+#endif
 
 void DlgControllerLearning::populateComboBox() {
     // Sort all of the controls and add them to the combo box
@@ -165,7 +285,7 @@ void DlgControllerLearning::populateComboBox() {
     std::sort(sorted_controls.begin(), sorted_controls.end(), namedControlComparator);
     for (const NamedControl& control : std::as_const(sorted_controls)) {
         comboBoxChosenControl->addItem(control.first,
-                                       QVariant::fromValue(control.second));
+                QVariant::fromValue(control.second));
     }
 }
 
@@ -272,8 +392,8 @@ void DlgControllerLearning::DEBUGFakeMidiMessage2() {
 #endif
 
 void DlgControllerLearning::slotMessageReceived(unsigned char status,
-                                                unsigned char control,
-                                                unsigned char value) {
+        unsigned char control,
+        unsigned char value) {
     // Ignore message since we don't have a control yet.
     if (!m_currentControl.isValid()) {
         return;
@@ -407,8 +527,7 @@ void DlgControllerLearning::slotTimerExpired() {
         qDebug() << "DlgControllerLearning learned input mapping:" << mappingStr;
     }
 
-    QString mapMessage = QString("<i>%1 %2</i>").arg(
-            tr("Successfully mapped control:"), midiControl);
+    QString mapMessage = QString("<i>%1 %2</i>").arg(tr("Successfully mapped control:"), midiControl);
     labelMappedTo->setText(mapMessage);
     stackedWidget->setCurrentWidget(page3Confirm);
 }
@@ -432,7 +551,8 @@ void DlgControllerLearning::slotMidiOptionsChanged() {
     // Go over every mapping and set its MIDI options to match the user's
     // choices.
     for (MidiInputMappings::iterator it = m_mappings.begin();
-         it != m_mappings.end(); ++it) {
+            it != m_mappings.end();
+            ++it) {
         MidiOptions& options = it->options;
         options.setFlag(MidiOption::Switch, midiOptionSwitchMode->isChecked());
         options.setFlag(MidiOption::SoftTakeover, midiOptionSoftTakeover->isChecked());
@@ -456,7 +576,7 @@ DlgControllerLearning::~DlgControllerLearning() {
         stackedWidget->setCurrentWidget(page1Choose);
     }
 
-    //If there was any ongoing learning, cancel it (benign if there wasn't).
+    // If there was any ongoing learning, cancel it (benign if there wasn't).
     emit stopLearning();
     emit stopListeningForClicks();
 }
@@ -485,11 +605,17 @@ void DlgControllerLearning::loadControl(const ConfigKey& key,
 
     labelDescription->setText(tr("<i>Ready to learn %1</i>").arg(description));
     QString learnmessage = tr("Learning: %1. Now move a control on your controller.")
-            .arg(title);
+                                   .arg(title);
     controlToMapMessage->setText(learnmessage);
     labelMappedTo->setText("");
     pushButtonStartLearn->setDisabled(false);
     pushButtonStartLearn->setFocus();
+#ifdef Q_OS_IOS
+    // Touching a control activates the main window, whose search bar may then
+    // open the on-screen keyboard on top of this dialog. Take the focus back once
+    // the touch has been handled.
+    QTimer::singleShot(0, this, [this] { activateWindow(); });
+#endif
 }
 
 void DlgControllerLearning::controlPicked(const ConfigKey& control) {
