@@ -15,4 +15,5 @@ echo "==> Generating icons from $input_svg..."
 
 size=1024
 icon_prefix="${size}x${size}"
-inkscape -b FFFFFF -o "$output_dir/$icon_prefix.png" -w $size "$input_svg"
+# The App Store does not accept icons with an alpha channel
+inkscape -b FFFFFF --export-png-color-mode=RGB_8 -o "$output_dir/$icon_prefix.png" -w $size "$input_svg"
