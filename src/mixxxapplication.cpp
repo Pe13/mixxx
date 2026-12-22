@@ -1,5 +1,6 @@
 #include "mixxxapplication.h"
 
+#include <QPalette>
 #include <QThreadPool>
 #include <QTouchEvent>
 #include <QtDebug>
@@ -72,6 +73,35 @@ namespace {
 // reasonable threshold.
 constexpr int kDefaultEventNotifyExecTimeWarningThreshold = 10;
 
+#ifdef Q_OS_IOS
+/// The palette of Qt's iOS theme has no text colors for inactive widgets. They
+/// remain those of Qt's default palette, which are black at startup even in dark
+/// mode. iOS itself does not dim inactive windows, so use the active colors.
+void fixInactiveTextColors() {
+    constexpr QPalette::ColorRole kRoles[] = {
+            QPalette::WindowText,
+            QPalette::Text,
+            QPalette::ButtonText,
+            QPalette::BrightText,
+            QPalette::PlaceholderText,
+            QPalette::Link,
+            QPalette::LinkVisited,
+    };
+    QPalette palette = QApplication::palette();
+    bool changed = false;
+    for (const auto role : kRoles) {
+        const QBrush& brush = palette.brush(QPalette::Active, role);
+        if (palette.brush(QPalette::Inactive, role) != brush) {
+            palette.setBrush(QPalette::Inactive, role, QBrush(brush));
+            changed = true;
+        }
+    }
+    if (changed) {
+        QApplication::setPalette(palette);
+    }
+}
+#endif
+
 } // anonymous namespace
 
 MixxxApplication::MixxxApplication(int& argc, char** argv)
@@ -88,6 +118,21 @@ MixxxApplication::MixxxApplication(int& argc, char** argv)
     // will be used for loading external libraries and other tasks.
     QThreadPool::globalInstance()->setMaxThreadCount(
             math_max(4, QThreadPool::globalInstance()->maxThreadCount()));
+
+#ifdef Q_OS_IOS
+    fixInactiveTextColors();
+#endif
+}
+
+bool MixxxApplication::event(QEvent* pEvent) {
+    const bool ret = QApplication::event(pEvent);
+#ifdef Q_OS_IOS
+    // Sent when switching between light and dark mode
+    if (pEvent->type() == QEvent::ApplicationPaletteChange) {
+        fixInactiveTextColors();
+    }
+#endif
+    return ret;
 }
 
 void MixxxApplication::registerMetaTypes() {

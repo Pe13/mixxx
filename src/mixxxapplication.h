@@ -16,6 +16,9 @@ class MixxxApplication : public QApplication {
 
     void setNotifyWarningThreshold(int threshold);
 
+  protected:
+    bool event(QEvent* pEvent) override;
+
   private:
     bool touchIsRightButton();
     void registerMetaTypes();
