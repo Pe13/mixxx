@@ -2570,7 +2570,18 @@ if(APPLE)
     # https://stackoverflow.com/questions/54830302/how-to-add-the-copy-bundle-resources-phase-with-cmake-in-xcode
     # https://discourse.cmake.org/t/ios-resource-management/758/7
     file(GLOB IOS_RESOURCES res/**)
-    list(APPEND IOS_RESOURCES packaging/ios/Assets.xcassets)
+    if(CMAKE_GENERATOR STREQUAL "Xcode")
+      list(APPEND IOS_RESOURCES packaging/ios/Assets.xcassets)
+    else()
+      # Only Xcode can compile asset catalogs, Info.plist.linux.in refers to a
+      # plain icon file instead.
+      configure_file(
+        packaging/ios/Assets.xcassets/AppIcon.appiconset/1024x1024.png
+        "${CMAKE_CURRENT_BINARY_DIR}/Icon.png"
+        COPYONLY
+      )
+      list(APPEND IOS_RESOURCES "${CMAKE_CURRENT_BINARY_DIR}/Icon.png")
+    endif()
     target_sources(mixxx PUBLIC ${IOS_RESOURCES})
     set_source_files_properties(
       ${IOS_RESOURCES}
