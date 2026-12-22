@@ -77,11 +77,10 @@ namespace {
 constexpr int kDefaultEventNotifyExecTimeWarningThreshold = 10;
 
 #ifdef Q_OS_IOS
-/// The palette of Qt's iOS theme has no text colors for inactive widgets. They
-/// remain those of Qt's default palette, which are black at startup even in dark
-/// mode. iOS itself does not dim inactive windows, so use the active colors.
-void fixInactiveTextColors() {
-    constexpr QPalette::ColorRole kRoles[] = {
+/// The palette of Qt's iOS theme is incomplete. The missing colors remain those
+/// of Qt's default palette, which is a light one at startup even in dark mode.
+void fixPalette() {
+    constexpr QPalette::ColorRole kTextRoles[] = {
             QPalette::WindowText,
             QPalette::Text,
             QPalette::ButtonText,
@@ -92,13 +91,30 @@ void fixInactiveTextColors() {
     };
     QPalette palette = QApplication::palette();
     bool changed = false;
-    for (const auto role : kRoles) {
-        const QBrush& brush = palette.brush(QPalette::Active, role);
-        if (palette.brush(QPalette::Inactive, role) != brush) {
-            palette.setBrush(QPalette::Inactive, role, QBrush(brush));
+    const auto setBrush = [&](QPalette::ColorGroup group,
+                                  QPalette::ColorRole role,
+                                  const QBrush& brush) {
+        if (palette.brush(group, role) != brush) {
+            palette.setBrush(group, role, brush);
             changed = true;
         }
+    };
+
+    // iOS itself does not dim inactive windows, so use the active text colors
+    for (const auto role : kTextRoles) {
+        setBrush(QPalette::Inactive, role, QBrush(palette.brush(QPalette::Active, role)));
     }
+
+    // Every other row of tables, a bit different from the others
+    const QColor base = palette.color(QPalette::Active, QPalette::Base);
+    const QColor alternateBase = base.lightness() < 128
+            ? QColor::fromHsl(base.hslHue(), base.hslSaturation(), base.lightness() + 12)
+            : QColor::fromHsl(base.hslHue(), base.hslSaturation(), base.lightness() - 12);
+    for (const auto group : {QPalette::Active, QPalette::Inactive, QPalette::Disabled}) {
+        setBrush(group, QPalette::AlternateBase, alternateBase);
+        setBrush(group, QPalette::ToolTipBase, base);
+    }
+
     if (changed) {
         QApplication::setPalette(palette);
     }
@@ -123,7 +139,7 @@ MixxxApplication::MixxxApplication(int& argc, char** argv)
             math_max(4, QThreadPool::globalInstance()->maxThreadCount()));
 
 #ifdef Q_OS_IOS
-    fixInactiveTextColors();
+    fixPalette();
 #endif
 }
 
@@ -132,7 +148,7 @@ bool MixxxApplication::event(QEvent* pEvent) {
 #ifdef Q_OS_IOS
     // Sent when switching between light and dark mode
     if (pEvent->type() == QEvent::ApplicationPaletteChange) {
-        fixInactiveTextColors();
+        fixPalette();
     }
 #endif
     return ret;
