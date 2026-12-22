@@ -18,6 +18,9 @@
 #include "skin/skin.h"
 #include "skin/skinloader.h"
 #include "util/cmdlineargs.h"
+#ifdef Q_OS_IOS
+#include "util/onscreenkeyboardios.h"
+#endif
 #include "util/screensaver.h"
 #include "util/screensavermanager.h"
 #include "util/widgethelper.h"
@@ -206,6 +209,11 @@ DlgPrefInterface::DlgPrefInterface(
         checkBoxForceHardwareAcceleration->hide();
     }
 
+#ifndef Q_OS_IOS
+    labelOnScreenKeyboard->hide();
+    checkBoxHideOnScreenKeyboard->hide();
+#endif
+
     // Tooltip configuration
     connect(buttonGroupTooltips,
             QOverload<QAbstractButton*>::of(&QButtonGroup::buttonClicked),
@@ -379,6 +387,12 @@ void DlgPrefInterface::slotUpdate() {
     checkBoxHideMenuBar->setChecked(m_pConfig->getValue(
             ConfigKey(kConfigGroup, kHideMenuBarKey), kHideMenuBarDefault));
 
+#ifdef Q_OS_IOS
+    checkBoxHideOnScreenKeyboard->setChecked(
+            m_pConfig->getValue(mixxx::onscreenkeyboard::kHideConfigKey,
+                    mixxx::onscreenkeyboard::kHideDefault));
+#endif
+
     loadTooltipPreferenceFromConfig();
 
     comboBoxScreensaver->setCurrentIndex(comboBoxScreensaver->findData(
@@ -422,6 +436,8 @@ void DlgPrefInterface::slotResetToDefaults() {
 #ifdef Q_OS_IOS
     // Tooltips off everywhere.
     radioButtonTooltipsOff->setChecked(true);
+
+    checkBoxHideOnScreenKeyboard->setChecked(mixxx::onscreenkeyboard::kHideDefault);
 #else
     // Tooltips on everywhere.
     radioButtonTooltipsLibraryAndSkin->setChecked(true);
@@ -538,6 +554,12 @@ void DlgPrefInterface::slotApply() {
     m_pConfig->set(ConfigKey(kConfigGroup, kHideMenuBarKey),
             ConfigValue(checkBoxHideMenuBar->isChecked()));
     emit menuBarAutoHideChanged();
+
+#ifdef Q_OS_IOS
+    const bool hideOnScreenKeyboard = checkBoxHideOnScreenKeyboard->isChecked();
+    m_pConfig->setValue(mixxx::onscreenkeyboard::kHideConfigKey, hideOnScreenKeyboard);
+    mixxx::onscreenkeyboard::setHiddenWithHardwareKeyboard(hideOnScreenKeyboard);
+#endif
 
     m_pConfig->setValue(ConfigKey(kControlsGroup, kTooltipsKey),
             m_tooltipMode);

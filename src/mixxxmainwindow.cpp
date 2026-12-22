@@ -50,6 +50,9 @@
 #include "util/debug.h"
 #include "util/desktophelper.h"
 #include "util/menubarhelper.h"
+#ifdef Q_OS_IOS
+#include "util/onscreenkeyboardios.h"
+#endif
 #include "util/sandbox.h"
 #include "util/scopedoverridecursor.h"
 #include "util/timer.h"
@@ -172,6 +175,12 @@ void MixxxMainWindow::initialize() {
     m_pCoreServices->getControlIndicatorTimer()->setLegacyVsyncEnabled(true);
 
     UserSettingsPointer pConfig = m_pCoreServices->getSettings();
+
+#ifdef Q_OS_IOS
+    mixxx::onscreenkeyboard::setHiddenWithHardwareKeyboard(
+            pConfig->getValue(mixxx::onscreenkeyboard::kHideConfigKey,
+                    mixxx::onscreenkeyboard::kHideDefault));
+#endif
 
     // Set the visibility of tooltips, default "1" = ON
     m_toolTipsCfg = pConfig->getValue(

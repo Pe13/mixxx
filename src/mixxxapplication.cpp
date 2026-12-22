@@ -21,6 +21,9 @@
 #include "util/color/rgbcolor.h"
 #include "util/fileinfo.h"
 #include "util/math.h"
+#ifdef Q_OS_IOS
+#include "util/onscreenkeyboardios.h"
+#endif
 
 // When linking Qt statically, the Q_IMPORT_PLUGIN is needed for each linked plugin.
 // https://doc.qt.io/qt-5/plugins-howto.html#details-of-linking-static-plugins
@@ -188,6 +191,13 @@ bool MixxxApplication::notify(QObject* pTarget, QEvent* pEvent) {
     }
 
     bool ret = QApplication::notify(pTarget, pEvent);
+
+#ifdef Q_OS_IOS
+    if (pEvent->type() == QEvent::InputMethodQuery) {
+        mixxx::onscreenkeyboard::handleInputMethodQuery(
+                static_cast<QInputMethodQueryEvent*>(pEvent));
+    }
+#endif
 
     VERIFY_OR_DEBUG_ASSERT(pTarget != nullptr) {
         qWarning() << "Processed" << pEvent->type() << "for null pointer, this is probably a bug!";

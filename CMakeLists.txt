@@ -2163,7 +2163,10 @@ if(APPLE)
   if(IOS)
     target_sources(
       mixxx-lib
-      PRIVATE src/soundio/soundmanagerios.mm src/util/screensaverios.mm
+      PRIVATE
+        src/soundio/soundmanagerios.mm
+        src/util/onscreenkeyboardios.mm
+        src/util/screensaverios.mm
     )
 
     option(IOS_ITUNES_LIBRARY "Native iOS music library integration" ON)
@@ -4836,7 +4839,10 @@ if(APPLE)
       "-weak_framework VideoToolbox"
   )
   if(IOS)
-    target_link_libraries(mixxx-lib PRIVATE "-weak_framework UIKit")
+    target_link_libraries(
+      mixxx-lib
+      PRIVATE "-weak_framework GameController" "-weak_framework UIKit"
+    )
   else()
     target_link_libraries(
       mixxx-lib
