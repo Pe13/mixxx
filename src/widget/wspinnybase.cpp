@@ -61,6 +61,8 @@ WSpinnyBase::WSpinnyBase(
           m_dRotationsPerSecond(MIXXX_VINYL_SPEED_33_NUM / 60),
           m_bClampFailedWarning(false),
           m_bGhostPlayback(false),
+          m_iPendingRenders(2),
+          m_bSwapNeeded(false),
           m_pPlayer(pPlayer),
           m_pCoverMenu(make_parented<WCoverArtMenu>(this)),
           m_pDlgCoverArt(make_parented<DlgCoverArtFullSize>(this, pPlayer, m_pCoverMenu)) {
@@ -171,6 +173,7 @@ void WSpinnyBase::setup(const QDomNode& node,
                 this,
                 [this](double v) {
                     m_bShowCover = v > 0.0;
+                    requestRender();
                 });
         m_bShowCover = m_pShowCoverProxy->get() > 0.0;
     } else {
@@ -223,6 +226,7 @@ void WSpinnyBase::setup(const QDomNode& node,
 void WSpinnyBase::setLoadedCover(const QPixmap& pixmap) {
     m_loadedCover = pixmap;
     m_loadedCoverScaled = scaleToSize(pixmap);
+    requestRender();
 }
 
 void WSpinnyBase::slotLoadTrack(TrackPointer pTrack) {
@@ -295,6 +299,7 @@ void WSpinnyBase::slotReloadCoverArt() {
 }
 
 void WSpinnyBase::paintEvent(QPaintEvent*) {
+    requestRender();
 }
 
 void WSpinnyBase::render(VSyncThread* vSyncThread) {
@@ -312,23 +317,36 @@ void WSpinnyBase::render(VSyncThread* vSyncThread) {
     if (m_dAngleCurrentPlaypos != m_dAngleLastPlaypos) {
         m_fAngle = static_cast<float>(calculateAngle(m_dAngleCurrentPlaypos));
         m_dAngleLastPlaypos = m_dAngleCurrentPlaypos;
+        requestRender();
     }
 
     if (m_dGhostAngleCurrentPlaypos != m_dGhostAngleLastPlaypos) {
         m_fGhostAngle = static_cast<float>(calculateAngle(m_dGhostAngleCurrentPlaypos));
         m_dGhostAngleLastPlaypos = m_dGhostAngleCurrentPlaypos;
+        requestRender();
+    }
+
+    if (shouldDrawVinylQuality()) {
+        requestRender();
+    }
+
+    if (m_iPendingRenders == 0) {
+        return;
     }
 
     draw();
+    m_iPendingRenders--;
+    m_bSwapNeeded = true;
 }
 
 void WSpinnyBase::swap() {
-    if (!shouldRender()) {
+    if (!m_bSwapNeeded || !shouldRender()) {
         return;
     }
     makeCurrentIfNeeded();
     swapBuffers();
     doneCurrent();
+    m_bSwapNeeded = false;
 }
 
 QImage WSpinnyBase::scaleToSize(const QImage& image) const {
@@ -361,6 +379,7 @@ void WSpinnyBase::resizeEvent(QResizeEvent* pEvent) {
     m_loadedCoverScaled = scaleToSize(m_loadedCover);
     m_fgImageScaled = scaleToSize(m_pFgImage);
     m_ghostImageScaled = scaleToSize(m_pGhostImage);
+    requestRender();
 
     WGLWidget::resizeEvent(pEvent);
 }
@@ -470,15 +489,18 @@ void WSpinnyBase::updateVinylControlSignalEnabled([[maybe_unused]] double enable
         m_pVCManager->removeSignalQualityListener(this);
         m_bDrawVinylSignalQuality = false;
     }
+    requestRender();
 #endif
 }
 
 void WSpinnyBase::updateVinylControlEnabled(double enabled) {
     m_bVinylActive = enabled != 0;
+    requestRender();
 }
 
 void WSpinnyBase::updateSlipEnabled(double enabled) {
     m_bGhostPlayback = static_cast<bool>(enabled);
+    requestRender();
 }
 
 void WSpinnyBase::mouseMoveEvent(QMouseEvent* e) {
@@ -590,6 +612,7 @@ void WSpinnyBase::showEvent(QShowEvent* event) {
     }
 #endif
     WGLWidget::showEvent(event);
+    requestRender();
 }
 
 void WSpinnyBase::hideEvent(QHideEvent*) {

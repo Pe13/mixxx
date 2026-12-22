@@ -151,6 +151,14 @@ class WSpinnyBase : public WGLWidget,
     bool m_bClampFailedWarning;
     bool m_bGhostPlayback;
 
+    // To avoid rendering again and again while nothing changes. We render twice
+    // after a change, in case triple buffering is used, like WVuMeterBase.
+    void requestRender() {
+        m_iPendingRenders = 2;
+    }
+    int m_iPendingRenders;
+    bool m_bSwapNeeded;
+
     BaseTrackPlayer* m_pPlayer;
     parented_ptr<WCoverArtMenu> m_pCoverMenu;
     parented_ptr<DlgCoverArtFullSize> m_pDlgCoverArt;
