@@ -5,7 +5,10 @@
 #import <CoreAudioTypes/CoreAudioTypes.h>
 
 #include <QString>
+#include <atomic>
+#include <optional>
 
+#include "audio/types.h"
 #include "effects/backends/audiounit/audiounitmanagerpointer.h"
 
 enum AudioUnitInstantiationType {
@@ -27,10 +30,15 @@ class AudioUnitManager {
     /// audio units may capture a pointer to the manager instance (that would be
     /// unsafe if the manager is deinitialized to early, since the callback
     /// would be left with a dangling pointer).
+    ///
+    /// The audio unit processes non-interleaved stereo at the given sample
+    /// rate. Without a sample rate it keeps its default format, which is enough
+    /// to query its properties.
     static AudioUnitManagerPointer create(
             AVAudioUnitComponent* _Nullable component = nil,
             AudioUnitInstantiationType instantiationType =
-                    AudioUnitInstantiationType::AsyncOutOfProcess);
+                    AudioUnitInstantiationType::AsyncOutOfProcess,
+            std::optional<mixxx::audio::SampleRate> sampleRate = std::nullopt);
 
     /// Fetches the audio unit if already instantiated.
     ///
@@ -38,6 +46,11 @@ class AudioUnitManager {
     /// called in a real-time context, e.g. from an audio thread, where we don't
     /// want to e.g. block on a mutex.
     AudioUnit _Nullable getAudioUnit() const;
+
+    /// Reinitializes the already instantiated audio unit if the sample rate
+    /// differs from the current one. Must be called from the thread that renders
+    /// the audio unit. Returns false if the audio unit can't be used.
+    bool syncSampleRate(mixxx::audio::SampleRate sampleRate);
 
     /// Blocks until the audio unit has been instantiated.
     ///
@@ -50,8 +63,11 @@ class AudioUnitManager {
     std::atomic<bool> m_isInstantiated;
     dispatch_group_t _Nonnull m_instantiationGroup;
     AudioUnit _Nullable m_audioUnit;
+    std::optional<mixxx::audio::SampleRate> m_sampleRate;
+    bool m_isInitialized;
 
-    AudioUnitManager(AVAudioUnitComponent* _Nullable component);
+    AudioUnitManager(AVAudioUnitComponent* _Nullable component,
+            std::optional<mixxx::audio::SampleRate> sampleRate);
 
     static void instantiateAudioUnitAsync(AudioUnitManagerPointer pManager,
             AVAudioUnitComponent* _Nonnull component,
@@ -60,4 +76,5 @@ class AudioUnitManager {
             AVAudioUnitComponent* _Nonnull component);
 
     void initializeWith(AudioUnit _Nullable audioUnit);
+    bool setFormatAndInitialize(AudioUnit _Nonnull audioUnit);
 };

@@ -6,19 +6,25 @@
 
 #include "effects/backends/audiounit/audiounitmanager.h"
 #include "util/assert.h"
+#include "util/defs.h"
 
-AudioUnitManager::AudioUnitManager(AVAudioUnitComponent* _Nullable component)
+AudioUnitManager::AudioUnitManager(AVAudioUnitComponent* _Nullable component,
+        std::optional<mixxx::audio::SampleRate> sampleRate)
         : m_name(component != nil ? QString::fromNSString([component name])
                                   : "Unknown"),
           m_isInstantiated(false),
-          m_instantiationGroup(dispatch_group_create()) {
+          m_instantiationGroup(dispatch_group_create()),
+          m_audioUnit(nil),
+          m_sampleRate(sampleRate),
+          m_isInitialized(false) {
 }
 
 AudioUnitManagerPointer AudioUnitManager::create(
         AVAudioUnitComponent* _Nullable component,
-        AudioUnitInstantiationType instantiationType) {
-    AudioUnitManagerPointer pManager =
-            QSharedPointer<AudioUnitManager>(new AudioUnitManager(component));
+        AudioUnitInstantiationType instantiationType,
+        std::optional<mixxx::audio::SampleRate> sampleRate) {
+    AudioUnitManagerPointer pManager = QSharedPointer<AudioUnitManager>(
+            new AudioUnitManager(component, sampleRate));
 
     // NOTE: The component can be null if the lookup failed in
     // `AudioUnitBackend::createProcessor`, in which case the effect simply acts
@@ -134,15 +140,87 @@ void AudioUnitManager::initializeWith(AudioUnit _Nullable audioUnit) {
         return;
     }
 
+    if (!setFormatAndInitialize(audioUnit)) {
+        return;
+    }
+
+    m_audioUnit = audioUnit;
+    m_isInstantiated.store(true);
+}
+
+bool AudioUnitManager::syncSampleRate(mixxx::audio::SampleRate sampleRate) {
+    AudioUnit _Nullable audioUnit = getAudioUnit();
+    if (!audioUnit) {
+        return false;
+    }
+    if (m_sampleRate != sampleRate) {
+        m_sampleRate = sampleRate;
+        AudioUnitUninitialize(audioUnit);
+        setFormatAndInitialize(audioUnit);
+    }
+    return m_isInitialized;
+}
+
+bool AudioUnitManager::setFormatAndInitialize(AudioUnit _Nonnull audioUnit) {
+    m_isInitialized = false;
+
+    // Both properties are read-only while an audio unit is initialized
+    if (m_sampleRate) {
+        // Audio units generally don't support interleaved samples
+        constexpr UInt32 kSampleSize = sizeof(Float32);
+        AudioStreamBasicDescription format{};
+        format.mSampleRate = m_sampleRate->toDouble();
+        format.mFormatID = kAudioFormatLinearPCM;
+        format.mFormatFlags = static_cast<AudioFormatFlags>(
+                                      kAudioFormatFlagsNativeFloatPacked) |
+                static_cast<AudioFormatFlags>(kAudioFormatFlagIsNonInterleaved);
+        format.mBytesPerPacket = kSampleSize;
+        format.mFramesPerPacket = 1;
+        format.mBytesPerFrame = kSampleSize;
+        format.mChannelsPerFrame = 2;
+        format.mBitsPerChannel = 8 * kSampleSize;
+
+        for (auto scope : {kAudioUnitScope_Input, kAudioUnitScope_Output}) {
+            OSStatus status = AudioUnitSetProperty(audioUnit,
+                    kAudioUnitProperty_StreamFormat,
+                    scope,
+                    0,
+                    &format,
+                    sizeof(format));
+            if (status != noErr) {
+                qWarning()
+                        << "Could not set the stream format of Audio Unit"
+                        << m_name << "to stereo at" << *m_sampleRate << ":"
+                        << status
+                        << "(Check https://www.osstatus.com for a description)";
+                return false;
+            }
+        }
+
+        const UInt32 maxFrames = kMaxEngineFrames;
+        OSStatus status = AudioUnitSetProperty(audioUnit,
+                kAudioUnitProperty_MaximumFramesPerSlice,
+                kAudioUnitScope_Global,
+                0,
+                &maxFrames,
+                sizeof(maxFrames));
+        if (status != noErr) {
+            // Not fatal, the buffers are rendered in chunks then
+            qWarning() << "Could not set the maximum frames per slice of Audio "
+                          "Unit"
+                       << m_name << ":" << status;
+        }
+    }
+
     OSStatus initError = AudioUnitInitialize(audioUnit);
     if (initError != noErr) {
         qWarning() << "Audio Unit" << m_name
                    << "failed to initialize, i.e. allocate render resources:"
                    << initError
                    << "(Check https://www.osstatus.com for a description)";
-        return;
+        return false;
     }
 
-    m_audioUnit = audioUnit;
-    m_isInstantiated.store(true);
+    m_isInitialized = true;
+    return true;
 }

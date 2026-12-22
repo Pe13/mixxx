@@ -5,26 +5,45 @@
 #import <CoreAudioTypes/CoreAudioTypes.h>
 
 #include <QList>
-#include <atomic>
+#include <array>
 
-#include "audio/types.h"
 #include "effects/backends/audiounit/audiounitmanager.h"
 #include "effects/backends/effectprocessor.h"
 #include "engine/engine.h"
+#include "util/samplebuffer.h"
 
+/// Holds an own instance of the Audio Unit, since that has internal state, e.g.
+/// the tail of a reverb, that must not be shared between channels.
 class AudioUnitEffectGroupState final : public EffectState {
   public:
-    AudioUnitEffectGroupState();
+    AudioUnitEffectGroupState(const mixxx::EngineParameters& engineParameters,
+            AVAudioUnitComponent* _Nullable component = nil);
 
-    void render(AudioUnit _Nonnull audioUnit,
+    /// Renders the effect. Returns false if that failed, the contents of the
+    /// output buffer are undefined then.
+    bool process(const QList<EngineEffectParameterPointer>& parameters,
             const mixxx::EngineParameters& engineParameters,
             const CSAMPLE* _Nonnull pInput,
             CSAMPLE* _Nonnull pOutput);
 
   private:
+    static constexpr UInt32 kNumChannels = 2;
+
+    /// An `AudioBufferList` with space for all channels
+    struct StereoBufferList {
+        UInt32 mNumberBuffers;
+        AudioBuffer mBuffers[kNumChannels];
+    };
+
+    AudioUnitManagerPointer m_pManager;
+    QList<AudioUnitParameterValue> m_lastValues;
+
     AudioTimeStamp m_timestamp;
-    AudioBufferList m_inputBuffers;
-    AudioBufferList m_outputBuffers;
+    std::array<mixxx::SampleBuffer, kNumChannels> m_inputBuffers;
+    std::array<mixxx::SampleBuffer, kNumChannels> m_outputBuffers;
+
+    void syncParameters(AudioUnit _Nonnull audioUnit,
+            const QList<EngineEffectParameterPointer>& parameters);
 
     static OSStatus renderCallbackUntyped(void* _Nonnull rawThis,
             AudioUnitRenderActionFlags* _Nonnull inActionFlags,
@@ -32,11 +51,7 @@ class AudioUnitEffectGroupState final : public EffectState {
             UInt32 inBusNumber,
             UInt32 inNumFrames,
             AudioBufferList* _Nonnull ioData);
-    OSStatus renderCallback(AudioUnitRenderActionFlags* _Nonnull inActionFlags,
-            const AudioTimeStamp* _Nonnull inTimeStamp,
-            UInt32 inBusNumber,
-            UInt32 inNumFrames,
-            AudioBufferList* _Nonnull ioData) const;
+    OSStatus renderCallback(UInt32 inNumFrames, AudioBufferList* _Nonnull ioData);
 };
 
 class AudioUnitEffectProcessor final : public EffectProcessorImpl<AudioUnitEffectGroupState> {
@@ -55,13 +70,9 @@ class AudioUnitEffectProcessor final : public EffectProcessorImpl<AudioUnitEffec
             const GroupFeatureState& groupFeatures) override;
 
   private:
-    AudioUnitManagerPointer m_pManager;
+    AudioUnitEffectGroupState* _Nonnull createSpecificState(
+            const mixxx::EngineParameters& engineParameters) override;
 
+    AVAudioUnitComponent* _Nullable m_component;
     QList<EngineEffectParameterPointer> m_parameters;
-    QList<AudioUnitParameterValue> m_lastValues;
-    mixxx::audio::ChannelCount m_lastChannelCount;
-    mixxx::audio::SampleRate m_lastSampleRate;
-
-    void syncParameters();
-    void syncStreamFormat(const mixxx::EngineParameters& engineParameters);
 };
